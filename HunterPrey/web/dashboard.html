@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jäger &amp; Gejagte – Training</title>
+<style>
+  :root {
+    --bg: #0e1016; --card: #171b23; --line: #262c38; --text: #e2e8f0; --muted: #8b97ab;
+    --hunter: #ef4444; --prey: #22c55e; --goal: #facc15; --accent: #60a5fa; --hunter2: #fca5a5; --prey2: #86efac;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 18px 28px 6px; flex-wrap: wrap; }
+  h1 { font-size: 22px; margin: 0; font-weight: 650; letter-spacing: .2px; }
+  h1 .hunter { color: var(--hunter); } h1 .prey { color: var(--prey); }
+  h1 small { color: var(--muted); font-weight: 400; font-size: 14px; margin-left: 10px; }
+  #status { color: var(--muted); font-size: 13px; }
+  #status .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--muted); }
+  #status.live .dot { background: var(--prey); box-shadow: 0 0 8px var(--prey); }
+  main { padding: 10px 28px 40px; max-width: 1500px; margin: 0 auto; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
+  .tile .label { color: var(--muted); font-size: 12px; }
+  .tile .value { font-size: 26px; font-weight: 650; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .tile .hint { color: var(--muted); font-size: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px 12px; position: relative; }
+  .card.wide { grid-column: 1 / -1; }
+  .card h2 { font-size: 15px; margin: 0; font-weight: 600; }
+  .card .sub { color: var(--muted); font-size: 12px; margin: 2px 0 8px; }
+  canvas.chart { width: 100%; height: 240px; display: block; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .legend span::before { content: ""; display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; background: var(--c); }
+  .legend span.dash::before { background: repeating-linear-gradient(90deg, var(--c) 0 4px, transparent 4px 7px); }
+  #tooltip { position: fixed; pointer-events: none; background: #0b0d12ee; border: 1px solid var(--line); border-radius: 8px;
+             padding: 8px 10px; font-size: 12px; display: none; z-index: 10; min-width: 150px; }
+  #tooltip b { display: block; margin-bottom: 4px; }
+  #tooltip .row { display: flex; justify-content: space-between; gap: 14px; }
+  #tooltip .row i { font-style: normal; color: var(--muted); }
+  .empty { color: var(--muted); padding: 40px; text-align: center; border: 1px dashed var(--line); border-radius: 10px; margin-bottom: 14px; }
+  .empty code { background: #0b0d12; padding: 2px 6px; border-radius: 4px; color: var(--text); }
+  .player { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; }
+  #replayCanvas { width: 100%; aspect-ratio: 10 / 7; background: #181c25; border-radius: 8px; display: block; }
+  .controls { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+  button, select { background: #222836; color: var(--text); border: 1px solid #323a4a; border-radius: 7px; padding: 6px 12px; font: inherit; cursor: pointer; }
+  button:hover, select:hover { border-color: var(--accent); }
+  input[type=range] { flex: 1; min-width: 160px; accent-color: var(--accent); }
+  .side h3 { font-size: 13px; margin: 0 0 6px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .6px; }
+  .side .info { font-size: 13px; margin-bottom: 16px; }
+  .side .info div { display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); padding: 4px 0; }
+  .side .info div span:last-child { font-variant-numeric: tabular-nums; }
+  .key { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin: 5px 0; }
+  .key svg { flex: none; }
+  .outcome-goal { color: var(--prey); } .outcome-caught, .outcome-timeout { color: var(--hunter); }
+  @media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } .player { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="hunter">Jäger</span> &amp; <span class="prey">Gejagte</span><small>Training-Dashboard</small></h1>
+  <div id="status"><span class="dot"></span><span id="statusText">Lade Daten …</span></div>
+</header>
+<main>
+  <div id="empty" class="empty" style="display:none">
+    Noch keine Trainingsdaten gefunden.<br><br>
+    Starte das Training mit <code>HunterPrey train</code> oder im Menü mit <code>1</code>.
+    Diese Seite aktualisiert sich automatisch alle 3 Sekunden.
+  </div>
+
+  <section class="tiles">
+    <div class="tile"><div class="label">Generation</div><div class="value" id="tGen">–</div><div class="hint" id="tGenHint">&nbsp;</div></div>
+    <div class="tile"><div class="label">Champion-Duell: Siege Jäger</div><div class="value" id="tDuel">–</div><div class="hint" id="tDuelHint">&nbsp;</div></div>
+    <div class="tile"><div class="label">Gerettete Gejagte im Duell</div><div class="value" id="tGoal">–</div><div class="hint" id="tGoalHint">&nbsp;</div></div>
+    <div class="tile"><div class="label">Ø Rundendauer im Duell</div><div class="value" id="tDur">–</div><div class="hint" id="tDurHint">&nbsp;</div></div>
+    <div class="tile"><div class="label">Rechenzeit pro Generation</div><div class="value" id="tSec">–</div><div class="hint" id="tSecHint">&nbsp;</div></div>
+  </section>
+
+  <section class="grid">
+    <div class="card">
+      <h2>Siegquote der Jäger</h2>
+      <div class="sub">50 % = ausgeglichen. Das Duell nutzt immer dieselben Karten und ist darum gut vergleichbar.</div>
+      <canvas class="chart" id="chartWin"></canvas>
+      <div class="legend" id="legendWin"></div>
+    </div>
+    <div class="card">
+      <h2>Fitness</h2>
+      <div class="sub">Bester und durchschnittlicher Fitnesswert pro Art. Bei Ko-Evolution steigt sie nicht stetig, weil der Gegner mitlernt.</div>
+      <canvas class="chart" id="chartFit"></canvas>
+      <div class="legend" id="legendFit"></div>
+    </div>
+    <div class="card">
+      <h2>Was im Duell passiert</h2>
+      <div class="sub">Anteil gefressener und geretteter Gejagter sowie Anteil Spiele, in denen die Gejagten die Rettungszone gefunden haben</div>
+      <canvas class="chart" id="chartRates"></canvas>
+      <div class="legend" id="legendRates"></div>
+    </div>
+    <div class="card">
+      <h2>Ø Rundendauer im Duell</h2>
+      <div class="sub">In Sekunden. Kürzer heißt: eine Seite setzt sich schneller durch.</div>
+      <canvas class="chart" id="chartDur"></canvas>
+      <div class="legend" id="legendDur"></div>
+    </div>
+
+    <div class="card wide">
+      <h2>Absolute Stärke gegen feste Prüfungs-Gegner (Benchmark)</h2>
+      <div class="sub" id="benchSub">Der Champion spielt regelmäßig gegen eine feste, nie veränderte Gruppe von Gegnern.
+        Weil die Gegner gleich bleiben, zeigt ein Anstieg echten Fortschritt – auch wenn beide Seiten gleichzeitig besser werden.
+        Alle Läufe stehen auf derselben Skala und sind direkt vergleichbar.</div>
+      <div class="grid" style="margin-top:6px">
+        <div><div class="sub" style="margin:0 0 4px"><b style="color:var(--hunter)">Jäger</b>: Siegquote gegen die Prüfungs-Gejagten</div>
+          <canvas class="chart xy" id="benchH"></canvas></div>
+        <div><div class="sub" style="margin:0 0 4px"><b style="color:var(--prey)">Gejagte</b>: Siegquote gegen die Prüfungs-Jäger</div>
+          <canvas class="chart xy" id="benchP"></canvas></div>
+      </div>
+      <div class="legend" id="legendBench"></div>
+      <div class="sub" id="benchPanel" style="margin-top:8px"></div>
+    </div>
+
+    <div class="card wide">
+      <h2>Nutzen der Kommunikation (Abhör-Test)</h2>
+      <div class="sub">Die Champions spielen dieselben Duelle zusätzlich mit stummgeschaltetem Teamsignal, Teamspeicher und Fach
+        (der private Speicher bleibt aktiv – er ist Gedächtnis, keine Kommunikation).
+        Gezeigt wird, wie viele Prozentpunkte Siegquote ein Team durch seine Kommunikation gewinnt.
+        Um 0 = Kommunikation wird (noch) nicht genutzt. Deutlich über 0 = das Team verlässt sich darauf.
+        Einzelwerte schwanken stark, darum geglättet (5 Generationen).</div>
+      <canvas class="chart" id="chartComm"></canvas>
+      <div class="legend" id="legendComm"></div>
+    </div>
+
+    <div class="card wide" id="cardLeague" style="display:none">
+      <h2>Ausbeuter-Liga: Schwächen der Champions</h2>
+      <div class="sub">Je Seite sucht eine kleine Nebenpopulation gezielt Lücken im aktuellen Champion der Gegenseite.
+        Alle paar Generationen spielt der beste Ausbeuter auf den Duell-Karten. Gezeigt wird, um wie viele Punkte er dort besser abschneidet
+        als der eigene Champion. Über der gestrichelten Linie = Schwäche gefunden; der Ausbeuter kommt dann dauerhaft in die Hall of Fame.
+        <b>Ziel: die Kurven sinken mit der Zeit</b> – die Champions werden schwerer auszunutzen.</div>
+      <canvas class="chart" id="chartLeague"></canvas>
+      <div class="legend" id="legendLeague"></div>
+    </div>
+
+    <div class="card wide">
+      <h2>Wiederholung: Champion gegen Champion</h2>
+      <div class="sub">Alle paar Generationen wird ein Spiel der besten Gehirne aufgezeichnet. So siehst du, wie sich das Verhalten entwickelt.</div>
+      <div class="player">
+        <div>
+          <canvas id="replayCanvas"></canvas>
+          <div class="controls">
+            <select id="replaySelect"></select>
+            <button id="btnPlay">▶ Abspielen</button>
+            <button id="btnSpeed">1×</button>
+            <input type="range" id="scrub" min="0" max="0" value="0">
+            <span id="timeLabel" style="font-variant-numeric: tabular-nums; color: var(--muted); min-width: 92px; text-align: right;">0.0 s</span>
+          </div>
+        </div>
+        <div class="side">
+          <h3>Spiel</h3>
+          <div class="info" id="replayInfo"><div><span>–</span><span></span></div></div>
+          <h3>Legende</h3>
+          <div class="key"><svg width="16" height="16"><circle cx="8" cy="8" r="6" fill="#ef4444"/></svg>Jäger</div>
+          <div class="key"><svg width="16" height="16"><circle cx="8" cy="8" r="5" fill="#22c55e"/></svg>Gejagter</div>
+          <div class="key"><svg width="16" height="16"><circle cx="8" cy="8" r="6" fill="#facc1555" stroke="#facc15"/></svg>Rettungszone (gefüllt, sobald entdeckt)</div>
+          <div class="key"><svg width="16" height="16"><circle cx="8" cy="8" r="7" fill="none" stroke="#ef4444" stroke-width="1.5"/><circle cx="8" cy="8" r="3.5" fill="#22c55e"/></svg>Ring: wird gerade vom Gegnerteam gesehen</div>
+          <div class="key"><svg width="16" height="16"><path d="M4 4 L12 12 M12 4 L4 12" stroke="#22c55e88" stroke-width="2"/></svg>Gefressen</div>
+          <div class="key"><svg width="16" height="16"><circle cx="8" cy="8" r="6" fill="none" stroke="#22c55e" stroke-width="1.5"/><circle cx="8" cy="8" r="2.5" fill="#22c55e99"/></svg>Gerettet</div>
+          <div class="key"><svg width="16" height="16"><rect x="2" y="4" width="12" height="8" fill="#465062" stroke="#6e788c"/></svg>Hindernis (blockiert Sicht)</div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+<div id="tooltip"></div>
+
+<script>
+"use strict";
+const COLORS = { hunter: "#ef4444", hunter2: "#fca5a5", prey: "#22c55e", prey2: "#86efac", goal: "#facc15",
+                 accent: "#60a5fa", muted: "#8b97ab", line: "#262c38", text: "#e2e8f0" };
+let DATA = null;
+let lastSignature = "";
+
+// ------------------------------------------------------------ Daten laden (funktioniert auch mit file://)
+function loadScript(src, done) {
+  const old = document.getElementById(src);
+  if (old) old.remove();
+  const s = document.createElement("script");
+  s.id = src;
+  s.src = src + "?t=" + Date.now();
+  s.onload = () => done(true);
+  s.onerror = () => done(false);
+  document.body.appendChild(s);
+}
+
+function poll() {
+  loadScript("data/training.js", ok => {
+    loadScript("data/custom_replay.js", () => {
+      loadScript("data/benchmark.js", () => {
+        const d = window.TRAINING_DATA || null;
+        const custom = window.CUSTOM_REPLAYS || [];
+        const b = window.BENCHMARK_DATA || null;
+        const sig = d ? d.updated + "|" + d.generation + "|" + (d.replays || []).length : "none";
+        const csig = custom.length ? custom[0].title + custom[0].duration : "";
+        const bsig = b ? JSON.stringify(Object.keys(b.runs).map(k => [k, b.runs[k].g.length])) : "";
+        if (sig + csig + bsig !== lastSignature) {
+          lastSignature = sig + csig + bsig;
+          DATA = d;
+          render();
+        }
+        renderBench();
+        updateStatus(ok && d);
+      });
+    });
+  });
+}
+
+// ------------------------------------------------------------ Benchmark: mehrere Läufe, eigene x-Achse je Lauf
+const RUN_COLORS = ["#60a5fa", "#f472b6", "#facc15", "#a78bfa", "#34d399", "#fb923c", "#f87171", "#94a3b8"];
+function renderBench() {
+  const b = window.BENCHMARK_DATA;
+  const names = b ? Object.keys(b.runs) : [];
+  const current = DATA && DATA.run;
+  const series = (key) => names.map((n, i) => ({
+    name: n, color: RUN_COLORS[i % RUN_COLORS.length], xs: b.runs[n].g, ys: b.runs[n][key], bold: n === current }));
+  drawXY("benchH", b ? series("hWin") : []);
+  drawXY("benchP", b ? series("pWin") : []);
+  document.getElementById("legendBench").innerHTML = names.map((n, i) =>
+    `<span style="--c:${RUN_COLORS[i % RUN_COLORS.length]}">${n}${n === current ? " (läuft)" : ""}</span>`).join("");
+  document.getElementById("benchPanel").textContent = b
+    ? "Prüfungs-Jäger: " + b.hunters.join(", ") + "  ·  Prüfungs-Gejagte: " + b.prey.join(", ")
+    : "Noch keine Benchmark-Daten – sie entstehen im Training alle 25 Generationen oder mit 'HunterPrey benchmark --run <lauf>'.";
+}
+
+function drawXY(id, series) {
+  const cv = document.getElementById(id);
+  const dpr = window.devicePixelRatio || 1;
+  const W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  cv._xy = { series };
+  const pts = series.flatMap(s => s.xs);
+  if (!pts.length) {
+    ctx.fillStyle = COLORS.muted; ctx.font = "13px Segoe UI, sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("noch keine Daten", W / 2, H / 2);
+    return;
+  }
+  const pad = { l: 46, r: 12, t: 10, b: 26 };
+  const x0 = 0, x1 = Math.max(10, ...pts);
+  const X = g => pad.l + (g - x0) / (x1 - x0) * (W - pad.l - pad.r);
+  const Y = v => H - pad.b - v * (H - pad.t - pad.b);
+  cv._xy.geom = { X, Y };
+  ctx.font = "11px Segoe UI, sans-serif"; ctx.strokeStyle = COLORS.line; ctx.fillStyle = COLORS.muted; ctx.lineWidth = 1;
+  ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+    const y = Math.round(Y(t)) + .5;
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke();
+    ctx.fillText((t * 100).toFixed(0) + " %", pad.l - 6, y);
+  }
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  for (const t of niceTicks(x0, x1, Math.max(2, Math.floor((W - pad.l) / 80)))) ctx.fillText(t, X(t), H - pad.b + 7);
+  for (const s of series) {
+    ctx.strokeStyle = s.color; ctx.fillStyle = s.color; ctx.lineWidth = s.bold ? 2.5 : 1.5;
+    ctx.beginPath();
+    s.xs.forEach((g, i) => { const x = X(g), y = Y(s.ys[i]); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+    ctx.stroke();
+    s.xs.forEach((g, i) => { ctx.beginPath(); ctx.arc(X(g), Y(s.ys[i]), s.bold ? 3 : 2.2, 0, 7); ctx.fill(); });
+  }
+}
+document.querySelectorAll("canvas.xy").forEach(cv => {
+  cv.addEventListener("mousemove", e => {
+    const d = cv._xy; if (!d || !d.geom) return;
+    const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    let best = null, bd = 1e9;
+    for (const s of d.series) s.xs.forEach((g, i) => {
+      const dx = d.geom.X(g) - mx, dy = d.geom.Y(s.ys[i]) - my, dd = dx * dx + dy * dy;
+      if (dd < bd) { bd = dd; best = { s, g, v: s.ys[i] }; }
+    });
+    if (!best || bd > 900) { tooltip.style.display = "none"; return; }
+    tooltip.innerHTML = `<b>${best.s.name}</b><div class="row"><i>Generation</i><span>${best.g}</span></div>` +
+      `<div class="row"><i>Siegquote</i><span>${(best.v * 100).toFixed(1)} %</span></div>`;
+    tooltip.style.display = "block";
+    tooltip.style.left = Math.min(e.clientX + 14, window.innerWidth - tooltip.offsetWidth - 10) + "px";
+    tooltip.style.top = (e.clientY + 14) + "px";
+  });
+  cv.addEventListener("mouseleave", () => { tooltip.style.display = "none"; });
+});
+
+function updateStatus(has) {
+  const el = document.getElementById("status");
+  const t = document.getElementById("statusText");
+  if (!has) { el.className = ""; t.textContent = "Keine Daten"; return; }
+  el.className = DATA.running ? "live" : "";
+  t.textContent = (DATA.running ? "Training läuft" : "Training beendet") + (DATA.run ? " · " + DATA.run : "") + " · zuletzt aktualisiert " + DATA.updated;
+}
+
+// ------------------------------------------------------------ Kennzahlen
+const pct = v => (v * 100).toFixed(0) + " %";
+function render() {
+  const has = DATA && DATA.history && DATA.history.g.length > 0;
+  document.getElementById("empty").style.display = has ? "none" : "block";
+  renderReplayList();
+  if (!has) { ["chartWin", "chartFit", "chartRates", "chartDur", "chartComm"].forEach(id => drawChart(id, [], {})); return; }
+  const h = DATA.history, n = h.g.length, last = n - 1;
+  const avgLast = (arr, k = 10) => { const s = arr.slice(-k); return s.reduce((a, b) => a + b, 0) / s.length; };
+
+  document.getElementById("tGen").textContent = h.g[last];
+  const c = DATA.config;
+  document.getElementById("tGenHint").textContent = (DATA.run ? DATA.run + " · " : "") + (DATA.from ? "aus " + DATA.from + " · " : "") +
+    `${c.hunters} J · ${c.prey} G · Pop. ${c.population}` + (c.sharedSlots ? ` · Team ${c.sharedSlots}` : "") +
+    (c.privateSlots ? ` · privat ${c.privateSlots}` : "") + (c.outboxSlots ? ` · Fach ${c.outboxSlots}` : "") +
+    (c.extras ? ` · ${c.extras}` : "") + (c.fairStart ? " · fairer Start" : "") + (c.league ? " · Liga" : "");
+  document.getElementById("tDuel").textContent = pct(h.duelH[last]);
+  document.getElementById("tDuelHint").textContent = "Ø letzte 10: " + pct(avgLast(h.duelH));
+  const resc = h.rescued || [];
+  document.getElementById("tGoal").textContent = resc.length ? pct(resc[last]) : "–";
+  document.getElementById("tGoalHint").textContent = "Sieg ab " + (c.winThreshold || 1) + " von " + c.prey + " · Zone entdeckt " + pct(h.goalFound[last]);
+  document.getElementById("tDur").textContent = h.dur[last].toFixed(1) + " s";
+  document.getElementById("tDurHint").textContent = "Zeitlimit " + c.timeLimit + " s";
+  document.getElementById("tSec").textContent = h.sec[last].toFixed(1) + " s";
+  document.getElementById("tSecHint").textContent = c.threads + " Threads";
+
+  drawChart("chartWin", [
+    { name: "Duell (Champion vs. Champion)", color: COLORS.hunter, values: h.duelH, smooth: true },
+    { name: "Alle Trainingsspiele", color: COLORS.hunter2, values: h.trainH, dashed: true },
+  ], { min: 0, max: 1, fmt: pct, ref: 0.5 });
+  drawChart("chartFit", [
+    { name: "Jäger beste", color: COLORS.hunter, values: h.hBest },
+    { name: "Jäger Ø", color: COLORS.hunter2, values: h.hAvg, dashed: true },
+    { name: "Gejagte beste", color: COLORS.prey, values: h.pBest },
+    { name: "Gejagte Ø", color: COLORS.prey2, values: h.pAvg, dashed: true },
+  ], { min: 0, fmt: v => v.toFixed(0) });
+  drawChart("chartRates", [
+    { name: "Gejagte gefressen", color: COLORS.hunter, values: h.caught, smooth: true },
+    ...(h.rescued ? [{ name: "Gejagte gerettet", color: COLORS.prey, values: h.rescued, smooth: true }] : []),
+    { name: "Rettungszone entdeckt", color: COLORS.goal, values: h.goalFound, dashed: true, smooth: true },
+  ], { min: 0, max: 1, fmt: pct });
+  if (h.commH) {
+    // Abhoer-Test laeuft evtl. nur jede N. Generation: Luecken mit dem letzten Messwert fuellen
+    if (h.commTested) {
+      const fill = arr => { let last = 0, seen = false; return arr.map((v, i) => { if (h.commTested[i]) { last = v; seen = true; } return seen ? last : 0; }); };
+      h.commH = fill(h.commH); h.commP = fill(h.commP);
+    }
+    const pp = v => (v >= 0 ? "+" : "") + (v * 100).toFixed(0) + " pp";
+    const lo = Math.min(-0.2, ...h.commH, ...h.commP), hi = Math.max(0.2, ...h.commH, ...h.commP);
+    drawChart("chartComm", [
+      { name: "Jäger", color: COLORS.hunter, values: h.commH, smooth: true },
+      { name: "Gejagte", color: COLORS.prey, values: h.commP, smooth: true },
+    ], { min: Math.floor(lo * 10) / 10, max: Math.ceil(hi * 10) / 10, fmt: pp, ref: 0 });
+  } else drawChart("chartComm", [], {});
+  const hasLeague = h.lgT && h.lgT.some(v => v > 0);
+  document.getElementById("cardLeague").style.display = (hasLeague || c.league) ? "" : "none";
+  if (hasLeague) {
+    const fill = arr => { let last = 0, seen = false; return arr.map((v, i) => { if (h.lgT[i]) { last = v; seen = true; } return seen ? last : 0; }); };
+    const lh = fill(h.lgH), lp = fill(h.lgP);
+    const pp = v => (v >= 0 ? "+" : "") + (v * 100).toFixed(0) + " Pkt";
+    const lo = Math.min(-0.3, ...lh, ...lp), hi = Math.max(0.3, ...lh, ...lp);
+    drawChart("chartLeague", [
+      { name: `Ausbeuter-Jäger (gefunden: ${h.lgFH[last] || 0})`, color: COLORS.hunter, values: lh, smooth: true },
+      { name: `Ausbeuter-Gejagte (gefunden: ${h.lgFP[last] || 0})`, color: COLORS.prey, values: lp, smooth: true },
+    ], { min: Math.floor(lo * 10) / 10, max: Math.ceil(hi * 10) / 10, fmt: pp, ref: c.leagueMargin || 0.15 });
+  } else if (c.league) drawChart("chartLeague", [], {});
+  drawChart("chartDur", [
+    { name: "Ø Rundendauer", color: COLORS.accent, values: h.dur, smooth: true },
+  ], { min: 0, max: c.timeLimit, fmt: v => v.toFixed(1) + " s" });
+}
+
+// ------------------------------------------------------------ Linien-Diagramm mit Hover
+function smoothArr(v, k) {
+  if (v.length < 8) return v;
+  return v.map((_, i) => { const s = v.slice(Math.max(0, i - k + 1), i + 1); return s.reduce((a, b) => a + b, 0) / s.length; });
+}
+function niceTicks(min, max, count) {
+  const span = max - min || 1;
+  const step0 = span / count, mag = Math.pow(10, Math.floor(Math.log10(step0)));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => span / s <= count) || mag * 10;
+  const ticks = [];
+  for (let t = Math.ceil(min / step) * step; t <= max + 1e-9; t += step) ticks.push(t);
+  return ticks;
+}
+
+function drawChart(id, series, opts) {
+  const cv = document.getElementById(id);
+  const dpr = window.devicePixelRatio || 1;
+  const W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  cv._chart = { series, opts };
+
+  const legend = document.getElementById(id.replace("chart", "legend"));
+  legend.innerHTML = series.map(s => `<span class="${s.dashed ? "dash" : ""}" style="--c:${s.color}">${s.name}</span>`).join("");
+
+  const gens = DATA && DATA.history ? DATA.history.g : [];
+  if (!gens.length) {
+    ctx.fillStyle = COLORS.muted; ctx.font = "13px Segoe UI, sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("noch keine Daten", W / 2, H / 2);
+    return;
+  }
+  const pad = { l: 52, r: 12, t: 10, b: 26 };
+  const all = series.flatMap(s => s.values);
+  let yMin = opts.min !== undefined ? opts.min : Math.min(...all);
+  let yMax = opts.max !== undefined ? opts.max : Math.max(...all) * 1.05;
+  if (yMax <= yMin) yMax = yMin + 1;
+  const x0 = gens[0], x1 = Math.max(gens[gens.length - 1], x0 + 1);
+  const X = g => pad.l + (g - x0) / (x1 - x0) * (W - pad.l - pad.r);
+  const Y = v => H - pad.b - (v - yMin) / (yMax - yMin) * (H - pad.t - pad.b);
+  cv._chart.geom = { X, Y, pad, W, H, gens };
+
+  ctx.font = "11px Segoe UI, sans-serif";
+  ctx.strokeStyle = COLORS.line; ctx.fillStyle = COLORS.muted; ctx.lineWidth = 1;
+  ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  for (const t of niceTicks(yMin, yMax, 5)) {
+    const y = Math.round(Y(t)) + .5;
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke();
+    ctx.fillText(opts.fmt ? opts.fmt(t) : t, pad.l - 6, y);
+  }
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  for (const t of niceTicks(x0, x1, Math.max(2, Math.floor((W - pad.l) / 80)))) {
+    if (t % 1 !== 0) continue;
+    ctx.fillText(t, X(t), H - pad.b + 7);
+  }
+  if (opts.ref !== undefined) {
+    ctx.setLineDash([3, 4]); ctx.strokeStyle = "#5b6577";
+    ctx.beginPath(); ctx.moveTo(pad.l, Y(opts.ref)); ctx.lineTo(W - pad.r, Y(opts.ref)); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  for (const s of series) {
+    const vals = s.smooth ? smoothArr(s.values, 5) : s.values;
+    ctx.strokeStyle = s.color; ctx.lineWidth = s.dashed ? 1.5 : 2;
+    ctx.setLineDash(s.dashed ? [4, 3] : []);
+    ctx.beginPath();
+    vals.forEach((v, i) => { const x = X(gens[i]), y = Y(v); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+    if (vals.length === 1) { ctx.arc(X(gens[0]), Y(vals[0]), 2, 0, 7); }
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  if (cv._hoverIdx !== undefined && cv._hoverIdx < gens.length) {
+    const x = X(gens[cv._hoverIdx]);
+    ctx.strokeStyle = "#5b6577"; ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, H - pad.b); ctx.stroke();
+    for (const s of series) {
+      const vals = s.smooth ? smoothArr(s.values, 5) : s.values;
+      ctx.fillStyle = s.color; ctx.beginPath(); ctx.arc(x, Y(vals[cv._hoverIdx]), 3.5, 0, 7); ctx.fill();
+    }
+  }
+}
+
+const tooltip = document.getElementById("tooltip");
+document.querySelectorAll("canvas.chart").forEach(cv => {
+  cv.addEventListener("mousemove", e => {
+    const ch = cv._chart; if (!ch || !ch.geom) return;
+    const r = cv.getBoundingClientRect(), mx = e.clientX - r.left;
+    const { X, gens } = ch.geom;
+    let best = 0, bd = 1e9;
+    gens.forEach((g, i) => { const d = Math.abs(X(g) - mx); if (d < bd) { bd = d; best = i; } });
+    cv._hoverIdx = best;
+    drawChart(cv.id, ch.series, ch.opts);
+    tooltip.innerHTML = `<b>Generation ${gens[best]}</b>` + ch.series.map(s => {
+      const vals = s.smooth ? smoothArr(s.values, 5) : s.values;
+      return `<div class="row"><i style="color:${s.color}">${s.name}</i><span>${ch.opts.fmt ? ch.opts.fmt(vals[best]) : vals[best]}</span></div>`;
+    }).join("");
+    tooltip.style.display = "block";
+    tooltip.style.left = Math.min(e.clientX + 14, window.innerWidth - tooltip.offsetWidth - 10) + "px";
+    tooltip.style.top = (e.clientY + 14) + "px";
+  });
+  cv.addEventListener("mouseleave", () => { cv._hoverIdx = undefined; tooltip.style.display = "none"; if (cv._chart) drawChart(cv.id, cv._chart.series, cv._chart.opts); });
+});
+window.addEventListener("resize", () => { render(); renderBench(); });
+
+// ------------------------------------------------------------ Wiederholungs-Player
+const player = { list: [], replay: null, frame: 0, playing: false, speed: 1, last: 0, follow: true };
+const sel = document.getElementById("replaySelect");
+const scrub = document.getElementById("scrub");
+
+function allReplays() {
+  const custom = (window.CUSTOM_REPLAYS || []).map(r => ({ ...r, custom: true }));
+  const train = (DATA && DATA.replays) ? DATA.replays.slice().reverse() : [];
+  return custom.concat(train);
+}
+function replayLabel(r) {
+  const who = r.outcome === "goal" ? "Gejagte gewinnen" : "Jäger gewinnen";
+  return (r.custom ? "Eigene Wiederholung" : "Generation " + r.gen) + " – " + who + " (" + r.duration.toFixed(1) + " s)";
+}
+function renderReplayList() {
+  const prevKey = player.replay ? (player.replay.custom ? "c" : "g" + player.replay.gen) : null;
+  player.list = allReplays();
+  sel.innerHTML = "";
+  if (!player.list.length) {
+    sel.innerHTML = "<option>keine Wiederholungen</option>";
+    player.replay = null; drawReplay(); return;
+  }
+  player.list.forEach((r, i) => {
+    const o = document.createElement("option");
+    o.value = i; o.textContent = replayLabel(r); sel.appendChild(o);
+  });
+  let idx = player.list.findIndex(r => !r.custom);
+  if (idx < 0) idx = 0;
+  if (!player.follow && prevKey) {
+    const k = player.list.findIndex(r => (r.custom ? "c" : "g" + r.gen) === prevKey);
+    if (k >= 0) idx = k;
+  }
+  const changed = player.list[idx] !== player.replay;
+  sel.value = idx;
+  if (changed) selectReplay(idx, player.follow && player.replay === null);
+}
+function selectReplay(i, autoplay) {
+  player.replay = player.list[i] || null;
+  player.frame = 0;
+  const r = player.replay;
+  if (!r) return;
+  const nAgents = r.hunters + r.prey;
+  r._frames = Math.floor(r.frames.length / (nAgents * r.stride));
+  scrub.max = Math.max(0, r._frames - 1);
+  scrub.value = 0;
+  const info = document.getElementById("replayInfo");
+  const cls = "outcome-" + r.outcome;
+  info.innerHTML = `
+    <div><span>Ergebnis</span><span class="${cls}">${r.outcomeText.replace("Jaeger", "Jäger")}</span></div>
+    <div><span>Dauer</span><span>${r.duration.toFixed(1)} s</span></div>
+    <div><span>Gefressen</span><span>${r.caught} von ${r.prey}</span></div>
+    <div><span>Gerettet</span><span>${r.rescued !== undefined ? r.rescued + " (Sieg ab " + r.threshold + ")" : "–"}</span></div>
+    <div><span>Ziel entdeckt</span><span>${r.goalFound >= 0 ? "nach " + r.goalFound.toFixed(1) + " s" : "nein"}</span></div>
+    <div><span>Hindernisse</span><span>${r.obstacles.length}</span></div>`;
+  if (autoplay) setPlaying(true);
+  drawReplay();
+}
+sel.addEventListener("change", () => { player.follow = false; selectReplay(+sel.value, true); });
+scrub.addEventListener("input", () => { player.frame = +scrub.value; drawReplay(); });
+document.getElementById("btnPlay").addEventListener("click", () => {
+  if (player.replay && player.frame >= player.replay._frames - 1) player.frame = 0;
+  setPlaying(!player.playing);
+});
+const speeds = [0.5, 1, 2, 4];
+document.getElementById("btnSpeed").addEventListener("click", e => {
+  player.speed = speeds[(speeds.indexOf(player.speed) + 1) % speeds.length];
+  e.target.textContent = player.speed + "×";
+});
+function setPlaying(p) {
+  player.playing = p;
+  document.getElementById("btnPlay").textContent = p ? "❚❚ Pause" : "▶ Abspielen";
+  player.last = performance.now();
+}
+
+function tick(now) {
+  if (player.playing && player.replay) {
+    const dt = (now - player.last) / 1000;
+    player.frame = Math.min(player.replay._frames - 1, player.frame + dt * player.speed / player.replay.dt);
+    if (player.frame >= player.replay._frames - 1) setPlaying(false);
+    scrub.value = Math.floor(player.frame);
+    drawReplay();
+  }
+  player.last = now;
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+function drawReplay() {
+  const cv = document.getElementById("replayCanvas");
+  const dpr = window.devicePixelRatio || 1;
+  const W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  const r = player.replay;
+  if (!r) {
+    ctx.fillStyle = COLORS.muted; ctx.font = "14px Segoe UI, sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("Noch keine Wiederholung – sie entsteht in Generation 1 und dann alle paar Generationen.", W / 2, H / 2);
+    return;
+  }
+  const s = Math.min(W / r.w, H / r.h), ox = (W - r.w * s) / 2, oy = (H - r.h * s) / 2;
+  const P = (x, y) => [ox + x * s, oy + y * s];
+  ctx.fillStyle = "#181c25"; ctx.fillRect(ox, oy, r.w * s, r.h * s);
+  ctx.strokeStyle = "#20252f"; ctx.lineWidth = 1;
+  for (let x = 50; x < r.w; x += 50) { ctx.beginPath(); ctx.moveTo(...P(x, 0)); ctx.lineTo(...P(x, r.h)); ctx.stroke(); }
+  for (let y = 50; y < r.h; y += 50) { ctx.beginPath(); ctx.moveTo(...P(0, y)); ctx.lineTo(...P(r.w, y)); ctx.stroke(); }
+  ctx.strokeStyle = "#6e788c"; ctx.lineWidth = 1.5; ctx.strokeRect(ox, oy, r.w * s, r.h * s);
+
+  const f = Math.floor(player.frame);
+  const t = f * r.dt;
+  const goalKnown = r.goalFound >= 0 && t >= r.goalFound;
+  const [gx, gy] = P(r.goal[0], r.goal[1]);
+  ctx.beginPath(); ctx.arc(gx, gy, r.goal[2] * s, 0, 7);
+  ctx.fillStyle = goalKnown ? "#facc1588" : "#facc1522"; ctx.fill();
+  ctx.setLineDash(goalKnown ? [] : [4, 4]); ctx.strokeStyle = COLORS.goal; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]);
+
+  for (const o of r.obstacles) {
+    const [x0, y0] = P(o[0], o[1]);
+    ctx.fillStyle = "#465062"; ctx.fillRect(x0, y0, (o[2] - o[0]) * s, (o[3] - o[1]) * s);
+    ctx.strokeStyle = "#6e788c"; ctx.lineWidth = 1; ctx.strokeRect(x0 + .5, y0 + .5, (o[2] - o[0]) * s - 1, (o[3] - o[1]) * s - 1);
+  }
+
+  const n = r.hunters + r.prey, base = f * n * r.stride;
+  // Trails (letzte ~2 Sekunden)
+  const trail = Math.round(2 / r.dt);
+  for (let a = 0; a < n; a++) {
+    const isH = a < r.hunters;
+    ctx.strokeStyle = isH ? "#ef444440" : "#22c55e40"; ctx.lineWidth = 2;
+    ctx.beginPath();
+    let started = false;
+    for (let k = Math.max(0, f - trail); k <= f; k++) {
+      const b = k * n * r.stride + a * r.stride;
+      if (r.frames[b + 3] !== 1) break;
+      const [x, y] = P(r.frames[b], r.frames[b + 1]);
+      started ? ctx.lineTo(x, y) : ctx.moveTo(x, y); started = true;
+    }
+    ctx.stroke();
+  }
+  for (let a = 0; a < n; a++) {
+    const b = base + a * r.stride;
+    const isH = a < r.hunters;
+    const rad = (isH ? r.rH : r.rP) * s;
+    const [x, y] = P(r.frames[b], r.frames[b + 1]);
+    const head = r.frames[b + 2], alive = r.frames[b + 3], spotted = r.frames[b + 4];
+    const col = isH ? COLORS.hunter : COLORS.prey;
+    if (alive === 2) {
+      ctx.strokeStyle = col; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(x, y, rad + 2, 0, 7); ctx.stroke();
+      ctx.fillStyle = col + "99"; ctx.beginPath(); ctx.arc(x, y, rad * 0.5, 0, 7); ctx.fill();
+      continue;
+    }
+    if (!alive) {
+      ctx.strokeStyle = col + "77"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(x - rad, y - rad); ctx.lineTo(x + rad, y + rad); ctx.moveTo(x + rad, y - rad); ctx.lineTo(x - rad, y + rad); ctx.stroke();
+      continue;
+    }
+    if (spotted) {
+      ctx.strokeStyle = isH ? COLORS.prey : COLORS.hunter; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(x, y, rad + 5, 0, 7); ctx.stroke();
+    }
+    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, Math.max(2.5, rad), 0, 7); ctx.fill();
+    ctx.strokeStyle = COLORS.text; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(head) * rad * 1.9, y + Math.sin(head) * rad * 1.9); ctx.stroke();
+  }
+  document.getElementById("timeLabel").textContent = t.toFixed(1) + " / " + r.duration.toFixed(1) + " s";
+  if (f >= r._frames - 1) {
+    const txt = r.outcome === "goal" ? "Gejagte gewinnen – genug gerettet!" :
+      (r.outcome === "caught" ? "Jäger gewinnen – alle gefressen" :
+       r.outcome === "toofew" ? "Jäger gewinnen – zu wenige gerettet" : "Jäger gewinnen – Zeit abgelaufen");
+    ctx.font = "600 20px Segoe UI, sans-serif"; ctx.textAlign = "center";
+    const tw = ctx.measureText(txt).width;
+    ctx.fillStyle = "#000000aa"; ctx.fillRect(W / 2 - tw / 2 - 16, oy + 14, tw + 32, 36);
+    ctx.fillStyle = r.outcome === "goal" ? COLORS.prey : COLORS.hunter; ctx.fillText(txt, W / 2, oy + 38);
+  }
+}
+
+poll();
+setInterval(poll, 3000);
+</script>
+</body>
+</html>

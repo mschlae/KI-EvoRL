@@ -1,5 +1,7 @@
 # EvoRL — Neuroevolution with Live Dashboard
 
+> **This repository also contains [HunterPrey](HunterPrey/README.md)** (Jäger & Gejagte): a separate C++ neuroevolution project in `HunterPrey/` (hunters vs. prey, co-evolution, hall of fame, benchmark, dashboard). It has its own `CMakeLists.txt`, `config.ini` and README (German). Build it with `cmake -S HunterPrey -B build-hp -DCMAKE_BUILD_TYPE=Release`. The text below describes EvoRL.
+
 An evolutionary Reinforcement Learning agent: A population of recurrent **GRU networks** learns through a genetic algorithm to move in a grid world and collect food. Includes speciation, novelty search, and adaptive mutation. Real-time visualization via an embedded web dashboard.
 
 **Keywords:** Genetic Algorithm, Neuroevolution, Reinforcement Learning, GRU Networks, NEAT, Speciation, C++, Live Dashboard

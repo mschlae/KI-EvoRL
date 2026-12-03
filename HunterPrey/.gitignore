@@ -1,0 +1,6 @@
+out/
+build/
+.vs/
+brains/
+web/data/*.js
+web/data/*.tmp
